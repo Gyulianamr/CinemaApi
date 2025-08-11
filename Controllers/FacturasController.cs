@@ -2,13 +2,61 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using CinemaApi.Models;
-using System.ComponentModel.DataAnnotations;
 
 namespace CinemaApi.Controllers
 {
+    // DTOs definidos dentro del controlador
+    public class FacturaDto
+    {
+        public int IdFactura { get; set; }
+        public int IdCliente { get; set; }
+        public string ClienteNombre { get; set; } = null!;
+        public int IdEmpleado { get; set; }
+        public string EmpleadoNombre { get; set; } = null!;
+        public int IdMetodoPago { get; set; }
+        public string MetodoPagoNombre { get; set; } = null!;
+        public DateTime FechaVenta { get; set; }
+        public decimal MontoTotal { get; set; }
+        public List<FacturasBoletoDto> FacturasBoletos { get; set; } = new List<FacturasBoletoDto>();
+        public List<FacturasProductoDto> FacturasProductos { get; set; } = new List<FacturasProductoDto>();
+        public List<FacturasComboDto> FacturasCombos { get; set; } = new List<FacturasComboDto>();
+    }
+
+    public class FacturasBoletoDto
+    {
+        public int IdBoleto { get; set; }
+        public int Cantidad { get; set; }
+        public decimal PrecioUnitario { get; set; }
+        public decimal Subtotal { get; set; }
+        public string EstadoBoleto { get; set; } = null!;
+        public int IdButaca { get; set; }
+        public int IdFuncion { get; set; }
+        public int IdTipoEntrada { get; set; }
+    }
+
+    public class FacturasProductoDto
+    {
+        public int IdDetalleProductoTamano { get; set; }
+        public int Cantidad { get; set; }
+        public decimal PrecioUnitario { get; set; }
+        public decimal Subtotal { get; set; }
+        public string ProductoNombre { get; set; } = null!;
+        public string TamanoNombre { get; set; } = null!;
+    }
+
+    public class FacturasComboDto
+    {
+        public int IdCombo { get; set; }
+        public int Cantidad { get; set; }
+        public decimal PrecioUnitario { get; set; }
+        public decimal Subtotal { get; set; }
+        public string ComboNombre { get; set; } = null!;
+    }
+
     [Route("api/[controller]")]
     [ApiController]
     public class FacturasController : ControllerBase
@@ -22,31 +70,78 @@ namespace CinemaApi.Controllers
 
         // GET: api/Facturas
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<FacturaOutputDTO>>> GetFacturas()
+        public async Task<ActionResult<IEnumerable<FacturaDto>>> GetFacturas()
         {
             var facturas = await _context.Facturas
                 .Include(f => f.IdClienteNavigation).ThenInclude(c => c.IdPersonaNavigation)
                 .Include(f => f.IdEmpleadoNavigation).ThenInclude(e => e.IdPersonaNavigation)
                 .Include(f => f.IdMetodoPagoNavigation)
                 .Include(f => f.FacturasBoletos).ThenInclude(fb => fb.IdBoletoNavigation)
-                .Include(f => f.FacturasCombos).ThenInclude(fc => fc.IdComboNavigation)
                 .Include(f => f.FacturasProductos).ThenInclude(fp => fp.IdDetalleProductoTamanoNavigation)
+                    .ThenInclude(d => d.IdProductoNavigation)
+                .Include(f => f.FacturasProductos).ThenInclude(fp => fp.IdDetalleProductoTamanoNavigation)
+                    .ThenInclude(d => d.IdTamanoProductoNavigation)
+                .Include(f => f.FacturasCombos).ThenInclude(fc => fc.IdComboNavigation)
                 .ToListAsync();
 
-            return facturas.Select(f => MapToFacturaOutputDTO(f)).ToList();
+            var facturasDto = facturas.Select(f => new FacturaDto
+            {
+                IdFactura = f.IdFactura,
+                IdCliente = f.IdCliente,
+                ClienteNombre = $"{f.IdClienteNavigation.IdPersonaNavigation.Pnombre} {f.IdClienteNavigation.IdPersonaNavigation.Papellido}",
+                IdEmpleado = f.IdEmpleado,
+                EmpleadoNombre = $"{f.IdEmpleadoNavigation.IdPersonaNavigation.Pnombre} {f.IdEmpleadoNavigation.IdPersonaNavigation.Papellido}",
+                IdMetodoPago = f.IdMetodoPago,
+                MetodoPagoNombre = f.IdMetodoPagoNavigation.Nombre,
+                FechaVenta = f.FechaVenta,
+                MontoTotal = f.MontoTotal,
+                FacturasBoletos = f.FacturasBoletos.Select(fb => new FacturasBoletoDto
+                {
+                    IdBoleto = fb.IdBoleto,
+                    Cantidad = fb.Cantidad,
+                    PrecioUnitario = fb.PrecioUnitario,
+                    Subtotal = fb.Subtotal,
+                    EstadoBoleto = fb.IdBoletoNavigation.EstadoBoleto,
+                    IdButaca = fb.IdBoletoNavigation.IdButaca,
+                    IdFuncion = fb.IdBoletoNavigation.IdFuncion,
+                    IdTipoEntrada = fb.IdBoletoNavigation.IdTipoEntrada
+                }).ToList(),
+                FacturasProductos = f.FacturasProductos.Select(fp => new FacturasProductoDto
+                {
+                    IdDetalleProductoTamano = fp.IdDetalleProductoTamano,
+                    Cantidad = fp.Cantidad,
+                    PrecioUnitario = fp.PrecioUnitario,
+                    Subtotal = fp.Subtotal,
+                    ProductoNombre = fp.IdDetalleProductoTamanoNavigation.IdProductoNavigation.Nombre,
+                    TamanoNombre = fp.IdDetalleProductoTamanoNavigation.IdTamanoProductoNavigation.Nombre
+                }).ToList(),
+                FacturasCombos = f.FacturasCombos.Select(fc => new FacturasComboDto
+                {
+                    IdCombo = fc.IdCombo,
+                    Cantidad = fc.Cantidad,
+                    PrecioUnitario = fc.PrecioUnitario,
+                    Subtotal = fc.Subtotal,
+                    ComboNombre = fc.IdComboNavigation.Nombre
+                }).ToList()
+            }).ToList();
+
+            return facturasDto;
         }
 
         // GET: api/Facturas/5
         [HttpGet("{id}")]
-        public async Task<ActionResult<FacturaOutputDTO>> GetFactura(int id)
+        public async Task<ActionResult<FacturaDto>> GetFactura(int id)
         {
             var factura = await _context.Facturas
                 .Include(f => f.IdClienteNavigation).ThenInclude(c => c.IdPersonaNavigation)
                 .Include(f => f.IdEmpleadoNavigation).ThenInclude(e => e.IdPersonaNavigation)
                 .Include(f => f.IdMetodoPagoNavigation)
                 .Include(f => f.FacturasBoletos).ThenInclude(fb => fb.IdBoletoNavigation)
-                .Include(f => f.FacturasCombos).ThenInclude(fc => fc.IdComboNavigation)
                 .Include(f => f.FacturasProductos).ThenInclude(fp => fp.IdDetalleProductoTamanoNavigation)
+                    .ThenInclude(d => d.IdProductoNavigation)
+                .Include(f => f.FacturasProductos).ThenInclude(fp => fp.IdDetalleProductoTamanoNavigation)
+                    .ThenInclude(d => d.IdTamanoProductoNavigation)
+                .Include(f => f.FacturasCombos).ThenInclude(fc => fc.IdComboNavigation)
                 .FirstOrDefaultAsync(f => f.IdFactura == id);
 
             if (factura == null)
@@ -54,236 +149,380 @@ namespace CinemaApi.Controllers
                 return NotFound();
             }
 
-            return MapToFacturaOutputDTO(factura);
+            var facturaDto = new FacturaDto
+            {
+                IdFactura = factura.IdFactura,
+                IdCliente = factura.IdCliente,
+                ClienteNombre = $"{factura.IdClienteNavigation.IdPersonaNavigation.Pnombre} {factura.IdClienteNavigation.IdPersonaNavigation.Papellido}",
+                IdEmpleado = factura.IdEmpleado,
+                EmpleadoNombre = $"{factura.IdEmpleadoNavigation.IdPersonaNavigation.Pnombre} {factura.IdEmpleadoNavigation.IdPersonaNavigation.Papellido}",
+                IdMetodoPago = factura.IdMetodoPago,
+                MetodoPagoNombre = factura.IdMetodoPagoNavigation.Nombre,
+                FechaVenta = factura.FechaVenta,
+                MontoTotal = factura.MontoTotal,
+                FacturasBoletos = factura.FacturasBoletos.Select(fb => new FacturasBoletoDto
+                {
+                    IdBoleto = fb.IdBoleto,
+                    Cantidad = fb.Cantidad,
+                    PrecioUnitario = fb.PrecioUnitario,
+                    Subtotal = fb.Subtotal,
+                    EstadoBoleto = fb.IdBoletoNavigation.EstadoBoleto,
+                    IdButaca = fb.IdBoletoNavigation.IdButaca,
+                    IdFuncion = fb.IdBoletoNavigation.IdFuncion,
+                    IdTipoEntrada = fb.IdBoletoNavigation.IdTipoEntrada
+                }).ToList(),
+                FacturasProductos = factura.FacturasProductos.Select(fp => new FacturasProductoDto
+                {
+                    IdDetalleProductoTamano = fp.IdDetalleProductoTamano,
+                    Cantidad = fp.Cantidad,
+                    PrecioUnitario = fp.PrecioUnitario,
+                    Subtotal = fp.Subtotal,
+                    ProductoNombre = fp.IdDetalleProductoTamanoNavigation.IdProductoNavigation.Nombre,
+                    TamanoNombre = fp.IdDetalleProductoTamanoNavigation.IdTamanoProductoNavigation.Nombre
+                }).ToList(),
+                FacturasCombos = factura.FacturasCombos.Select(fc => new FacturasComboDto
+                {
+                    IdCombo = fc.IdCombo,
+                    Cantidad = fc.Cantidad,
+                    PrecioUnitario = fc.PrecioUnitario,
+                    Subtotal = fc.Subtotal,
+                    ComboNombre = fc.IdComboNavigation.Nombre
+                }).ToList()
+            };
+
+            return facturaDto;
         }
 
         // POST: api/Facturas
-        // POST: api/Facturas
         [HttpPost]
-        public async Task<ActionResult<FacturaOutputDTO>> PostFactura(FacturaInputDTO facturaInput)
+        public async Task<ActionResult<Factura>> PostFactura(Factura factura)
         {
+            // Validaciones iniciales
             if (!ModelState.IsValid)
             {
                 return BadRequest(ModelState);
             }
 
-            // Validar que haya al menos un ítem
-            if (!facturaInput.FacturasBoletos.Any() && !facturaInput.FacturasCombos.Any() && !facturaInput.FacturasProductos.Any())
+            // Verificar que el cliente, empleado y método de pago existan
+            if (!await _context.Clientes.AnyAsync(c => c.IdCliente == factura.IdCliente))
             {
-                return BadRequest("At least one item (boleto, combo, or producto) must be purchased.");
+                return BadRequest("El cliente especificado no existe.");
             }
 
-            // Validar claves foráneas
-            if (!await _context.Clientes.AnyAsync(c => c.IdCliente == facturaInput.IdCliente))
-                return BadRequest("Invalid Cliente ID");
-            if (!await _context.Empleados.AnyAsync(e => e.IdEmpleado == facturaInput.IdEmpleado))
-                return BadRequest("Invalid Empleado ID");
-            if (!await _context.MetodosPagos.AnyAsync(mp => mp.IdMetodoPago == facturaInput.IdMetodoPago))
-                return BadRequest("Invalid MetodoPago ID");
-
-            var factura = new Factura
+            if (!await _context.Empleados.AnyAsync(e => e.IdEmpleado == factura.IdEmpleado))
             {
-                IdCliente = facturaInput.IdCliente,
-                IdEmpleado = facturaInput.IdEmpleado,
-                IdMetodoPago = facturaInput.IdMetodoPago,
-                FechaVenta = DateTime.UtcNow,
-                MontoTotal = 0,
-                FacturasBoletos = new List<FacturasBoleto>(),
-                FacturasCombos = new List<FacturasCombo>(),
-                FacturasProductos = new List<FacturasProducto>()
-            };
+                return BadRequest("El empleado especificado no existe.");
+            }
 
+            if (!await _context.MetodosPagos.AnyAsync(m => m.IdMetodoPago == factura.IdMetodoPago))
+            {
+                return BadRequest("El método de pago especificado no existe.");
+            }
+
+            // Validar relaciones con boletos, productos y combos
             decimal montoTotal = 0;
 
-            // Procesar FacturasBoletos
-            foreach (var fbInput in facturaInput.FacturasBoletos)
+            // Validar FacturasBoletos
+            if (factura.FacturasBoletos != null && factura.FacturasBoletos.Any())
             {
-                var boleto = await _context.Boletos.FindAsync(fbInput.IdBoleto);
-                if (boleto == null)
-                    return BadRequest($"Invalid Boleto ID: {fbInput.IdBoleto}");
-
-                var subtotal = fbInput.Cantidad * boleto.Precio;
-                montoTotal += subtotal;
-
-                factura.FacturasBoletos.Add(new FacturasBoleto
+                foreach (var fb in factura.FacturasBoletos)
                 {
-                    IdBoleto = fbInput.IdBoleto,
-                    Cantidad = fbInput.Cantidad,
-                    PrecioUnitario = boleto.Precio,
-                    Subtotal = subtotal
-                });
+                    var boleto = await _context.Boletos.FindAsync(fb.IdBoleto);
+                    if (boleto == null)
+                    {
+                        return BadRequest($"El boleto con ID {fb.IdBoleto} no existe.");
+                    }
+                    if (fb.Cantidad <= 0 || fb.PrecioUnitario < 0)
+                    {
+                        return BadRequest("La cantidad y el precio unitario de los boletos deben ser válidos.");
+                    }
+                    fb.Subtotal = fb.Cantidad * fb.PrecioUnitario;
+
+                    // Aplicar descuentos de promociones si existen
+                    var promociones = await _context.PromocionesBoletos
+                        .Where(pb => pb.IdBoleto == fb.IdBoleto)
+                        .Include(pb => pb.IdPromocionNavigation)
+                        .Where(pb => pb.IdPromocionNavigation.FechaInicio <= DateOnly.FromDateTime(DateTime.Now)
+                                  && pb.IdPromocionNavigation.FechaFin >= DateOnly.FromDateTime(DateTime.Now))
+                        .ToListAsync();
+
+                    foreach (var promo in promociones)
+                    {
+                        if (promo.IdPromocionNavigation.PorcentajeDescuento.HasValue)
+                        {
+                            decimal descuento = fb.Subtotal * (promo.IdPromocionNavigation.PorcentajeDescuento.Value / 100);
+                            promo.DescuentoAplicado = descuento;
+                            fb.Subtotal -= descuento;
+                        }
+                    }
+
+                    montoTotal += fb.Subtotal;
+                }
             }
 
-            // Procesar FacturasCombos
-            foreach (var fcInput in facturaInput.FacturasCombos)
+            // Validar FacturasProductos
+            if (factura.FacturasProductos != null && factura.FacturasProductos.Any())
             {
-                var combo = await _context.Combos.FindAsync(fcInput.IdCombo);
-                if (combo == null)
-                    return BadRequest($"Invalid Combo ID: {fcInput.IdCombo}");
-
-                var subtotal = fcInput.Cantidad * combo.Precio;
-                montoTotal += subtotal;
-
-                factura.FacturasCombos.Add(new FacturasCombo
+                foreach (var fp in factura.FacturasProductos)
                 {
-                    IdCombo = fcInput.IdCombo,
-                    Cantidad = fcInput.Cantidad,
-                    PrecioUnitario = combo.Precio,
-                    Subtotal = subtotal
-                });
+                    var detalle = await _context.DetallesProductosTamanos.FindAsync(fp.IdDetalleProductoTamano);
+                    if (detalle == null)
+                    {
+                        return BadRequest($"El producto con ID {fp.IdDetalleProductoTamano} no existe.");
+                    }
+                    if (fp.Cantidad <= 0 || fp.PrecioUnitario < 0)
+                    {
+                        return BadRequest("La cantidad y el precio unitario de los productos deben ser válidos.");
+                    }
+                    if (detalle.Stock < fp.Cantidad)
+                    {
+                        return BadRequest($"No hay suficiente stock para el producto con ID {fp.IdDetalleProductoTamano}.");
+                    }
+                    fp.Subtotal = fp.Cantidad * fp.PrecioUnitario;
+                    montoTotal += fp.Subtotal;
+
+                    // Actualizar stock
+                    detalle.Stock -= fp.Cantidad;
+                }
             }
 
-            // Procesar FacturasProductos
-            foreach (var fpInput in facturaInput.FacturasProductos)
+            // Validar FacturasCombos
+            if (factura.FacturasCombos != null && factura.FacturasCombos.Any())
             {
-                var detalle = await _context.DetallesProductosTamanos.FindAsync(fpInput.IdDetalleProductoTamano);
-                if (detalle == null)
-                    return BadRequest($"Invalid DetalleProductoTamano ID: {fpInput.IdDetalleProductoTamano}");
-
-                var subtotal = fpInput.Cantidad * detalle.Precio;
-                montoTotal += subtotal;
-
-                factura.FacturasProductos.Add(new FacturasProducto
+                foreach (var fc in factura.FacturasCombos)
                 {
-                    IdDetalleProductoTamano = fpInput.IdDetalleProductoTamano,
-                    Cantidad = fpInput.Cantidad,
-                    PrecioUnitario = detalle.Precio,
-                    Subtotal = subtotal
-                });
+                    var combo = await _context.Combos.FindAsync(fc.IdCombo);
+                    if (combo == null)
+                    {
+                        return BadRequest($"El combo con ID {fc.IdCombo} no existe.");
+                    }
+                    if (fc.Cantidad <= 0 || fc.PrecioUnitario < 0)
+                    {
+                        return BadRequest("La cantidad y el precio unitario de los combos deben ser válidos.");
+                    }
+                    fc.Subtotal = fc.Cantidad * fc.PrecioUnitario;
+                    montoTotal += fc.Subtotal;
+
+                    // Verificar stock de productos en el combo
+                    var productosCombo = await _context.ProductosPorCombos
+                        .Where(pc => pc.IdCombo == fc.IdCombo)
+                        .Include(pc => pc.IdDetalleProductoTamanoNavigation)
+                        .ToListAsync();
+                    foreach (var pc in productosCombo)
+                    {
+                        if (pc.IdDetalleProductoTamanoNavigation.Stock < pc.Cantidad * fc.Cantidad)
+                        {
+                            return BadRequest($"No hay suficiente stock para el producto en el combo con ID {fc.IdCombo}.");
+                        }
+                        pc.IdDetalleProductoTamanoNavigation.Stock -= pc.Cantidad * fc.Cantidad;
+                    }
+                }
             }
 
+            // Asignar el monto total calculado
             factura.MontoTotal = montoTotal;
+            factura.FechaVenta = DateTime.Now;
 
+            // Agregar la factura al contexto
             _context.Facturas.Add(factura);
-            await _context.SaveChangesAsync();
 
-            // Asignar IdFactura a las entidades relacionadas usando foreach
-            foreach (var fb in factura.FacturasBoletos)
+            try
             {
-                fb.IdFactura = factura.IdFactura;
+                await _context.SaveChangesAsync();
             }
-            foreach (var fc in factura.FacturasCombos)
+            catch (DbUpdateException ex)
             {
-                fc.IdFactura = factura.IdFactura;
+                return BadRequest($"Error al guardar la factura: {ex.InnerException?.Message}");
             }
-            foreach (var fp in factura.FacturasProductos)
-            {
-                fp.IdFactura = factura.IdFactura;
-            }
-            await _context.SaveChangesAsync();
 
-            var facturaOutput = await CreateFacturaOutputDTO(factura);
-            return CreatedAtAction(nameof(GetFactura), new { id = factura.IdFactura }, facturaOutput);
+            return CreatedAtAction(nameof(GetFactura), new { id = factura.IdFactura }, factura);
         }
 
         // PUT: api/Facturas/5
         [HttpPut("{id}")]
-        public async Task<IActionResult> PutFactura(int id, FacturaInputDTO facturaInput)
+        public async Task<IActionResult> PutFactura(int id, Factura factura)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
+            if (id != factura.IdFactura)
+            {
+                return BadRequest("El ID de la factura no coincide.");
+            }
 
-            if (!facturaInput.FacturasBoletos.Any() && !facturaInput.FacturasCombos.Any() && !facturaInput.FacturasProductos.Any())
-                return BadRequest("At least one item (boleto, combo, or producto) must be purchased.");
-
-            var factura = await _context.Facturas
+            // Verificar si la factura existe
+            var facturaExistente = await _context.Facturas
                 .Include(f => f.FacturasBoletos)
-                .Include(f => f.FacturasCombos)
                 .Include(f => f.FacturasProductos)
+                .Include(f => f.FacturasCombos)
                 .FirstOrDefaultAsync(f => f.IdFactura == id);
 
-            if (factura == null)
+            if (facturaExistente == null)
+            {
                 return NotFound();
+            }
 
-            // Validar claves foráneas
-            if (!await _context.Clientes.AnyAsync(c => c.IdCliente == facturaInput.IdCliente))
-                return BadRequest("Invalid Cliente ID");
-            if (!await _context.Empleados.AnyAsync(e => e.IdEmpleado == facturaInput.IdEmpleado))
-                return BadRequest("Invalid Empleado ID");
-            if (!await _context.MetodosPagos.AnyAsync(mp => mp.IdMetodoPago == facturaInput.IdMetodoPago))
-                return BadRequest("Invalid MetodoPago ID");
+            // Validar que el cliente, empleado y método de pago existan
+            if (!await _context.Clientes.AnyAsync(c => c.IdCliente == factura.IdCliente))
+            {
+                return BadRequest("El cliente especificado no existe.");
+            }
 
-            // Actualizar propiedades
-            factura.IdCliente = facturaInput.IdCliente;
-            factura.IdEmpleado = facturaInput.IdEmpleado;
-            factura.IdMetodoPago = facturaInput.IdMetodoPago;
-            factura.FechaVenta = DateTime.UtcNow;
-            factura.MontoTotal = 0;
+            if (!await _context.Empleados.AnyAsync(e => e.IdEmpleado == factura.IdEmpleado))
+            {
+                return BadRequest("El empleado especificado no existe.");
+            }
 
-            // Limpiar entidades relacionadas
-            _context.FacturasBoletos.RemoveRange(factura.FacturasBoletos);
-            _context.FacturasCombos.RemoveRange(factura.FacturasCombos);
-            _context.FacturasProductos.RemoveRange(factura.FacturasProductos);
-            factura.FacturasBoletos.Clear();
-            factura.FacturasCombos.Clear();
-            factura.FacturasProductos.Clear();
+            if (!await _context.MetodosPagos.AnyAsync(m => m.IdMetodoPago == factura.IdMetodoPago))
+            {
+                return BadRequest("El método de pago especificado no existe.");
+            }
 
+            // Restaurar stock de productos y combos antes de actualizar
+            foreach (var fp in facturaExistente.FacturasProductos)
+            {
+                var detalle = await _context.DetallesProductosTamanos.FindAsync(fp.IdDetalleProductoTamano);
+                if (detalle != null)
+                {
+                    detalle.Stock += fp.Cantidad;
+                }
+            }
+
+            foreach (var fc in facturaExistente.FacturasCombos)
+            {
+                var productosCombo = await _context.ProductosPorCombos
+                    .Where(pc => pc.IdCombo == fc.IdCombo)
+                    .Include(pc => pc.IdDetalleProductoTamanoNavigation)
+                    .ToListAsync();
+                foreach (var pc in productosCombo)
+                {
+                    if (pc.IdDetalleProductoTamanoNavigation != null)
+                    {
+                        pc.IdDetalleProductoTamanoNavigation.Stock += pc.Cantidad * fc.Cantidad;
+                    }
+                }
+            }
+
+            // Limpiar relaciones existentes
+            _context.FacturasBoletos.RemoveRange(facturaExistente.FacturasBoletos);
+            _context.FacturasProductos.RemoveRange(facturaExistente.FacturasProductos);
+            _context.FacturasCombos.RemoveRange(facturaExistente.FacturasCombos);
+
+            // Recalcular monto total y actualizar relaciones
             decimal montoTotal = 0;
 
-            // Procesar FacturasBoletos
-            foreach (var fbInput in facturaInput.FacturasBoletos)
+            if (factura.FacturasBoletos != null && factura.FacturasBoletos.Any())
             {
-                var boleto = await _context.Boletos.FindAsync(fbInput.IdBoleto);
-                if (boleto == null)
-                    return BadRequest($"Invalid Boleto ID: {fbInput.IdBoleto}");
-
-                var subtotal = fbInput.Cantidad * boleto.Precio;
-                montoTotal += subtotal;
-
-                factura.FacturasBoletos.Add(new FacturasBoleto
+                foreach (var fb in factura.FacturasBoletos)
                 {
-                    IdFactura = factura.IdFactura,
-                    IdBoleto = fbInput.IdBoleto,
-                    Cantidad = fbInput.Cantidad,
-                    PrecioUnitario = boleto.Precio,
-                    Subtotal = subtotal
-                });
+                    var boleto = await _context.Boletos.FindAsync(fb.IdBoleto);
+                    if (boleto == null)
+                    {
+                        return BadRequest($"El boleto con ID {fb.IdBoleto} no existe.");
+                    }
+                    if (fb.Cantidad <= 0 || fb.PrecioUnitario < 0)
+                    {
+                        return BadRequest("La cantidad y el precio unitario de los boletos deben ser válidos.");
+                    }
+                    fb.Subtotal = fb.Cantidad * fb.PrecioUnitario;
+
+                    var promociones = await _context.PromocionesBoletos
+                        .Where(pb => pb.IdBoleto == fb.IdBoleto)
+                        .Include(pb => pb.IdPromocionNavigation)
+                        .Where(pb => pb.IdPromocionNavigation.FechaInicio <= DateOnly.FromDateTime(DateTime.Now)
+                                  && pb.IdPromocionNavigation.FechaFin >= DateOnly.FromDateTime(DateTime.Now))
+                        .ToListAsync();
+
+                    foreach (var promo in promociones)
+                    {
+                        if (promo.IdPromocionNavigation.PorcentajeDescuento.HasValue)
+                        {
+                            decimal descuento = fb.Subtotal * (promo.IdPromocionNavigation.PorcentajeDescuento.Value / 100);
+                            promo.DescuentoAplicado = descuento;
+                            fb.Subtotal -= descuento;
+                        }
+                    }
+
+                    montoTotal += fb.Subtotal;
+                    fb.IdFactura = id;
+                    _context.FacturasBoletos.Add(fb);
+                }
             }
 
-            // Procesar FacturasCombos
-            foreach (var fcInput in facturaInput.FacturasCombos)
+            if (factura.FacturasProductos != null && factura.FacturasProductos.Any())
             {
-                var combo = await _context.Combos.FindAsync(fcInput.IdCombo);
-                if (combo == null)
-                    return BadRequest($"Invalid Combo ID: {fcInput.IdCombo}");
-
-                var subtotal = fcInput.Cantidad * combo.Precio;
-                montoTotal += subtotal;
-
-                factura.FacturasCombos.Add(new FacturasCombo
+                foreach (var fp in factura.FacturasProductos)
                 {
-                    IdFactura = factura.IdFactura,
-                    IdCombo = fcInput.IdCombo,
-                    Cantidad = fcInput.Cantidad,
-                    PrecioUnitario = combo.Precio,
-                    Subtotal = subtotal
-                });
+                    var detalle = await _context.DetallesProductosTamanos.FindAsync(fp.IdDetalleProductoTamano);
+                    if (detalle == null || detalle.Stock < fp.Cantidad)
+                    {
+                        return BadRequest($"No hay suficiente stock para el producto con ID {fp.IdDetalleProductoTamano}.");
+                    }
+                    if (fp.Cantidad <= 0 || fp.PrecioUnitario < 0)
+                    {
+                        return BadRequest("La cantidad y el precio unitario de los productos deben ser válidos.");
+                    }
+                    fp.Subtotal = fp.Cantidad * fp.PrecioUnitario;
+                    montoTotal += fp.Subtotal;
+                    detalle.Stock -= fp.Cantidad;
+                    fp.IdFactura = id;
+                    _context.FacturasProductos.Add(fp);
+                }
             }
 
-            // Procesar FacturasProductos
-            foreach (var fpInput in facturaInput.FacturasProductos)
+            if (factura.FacturasCombos != null && factura.FacturasCombos.Any())
             {
-                var detalle = await _context.DetallesProductosTamanos.FindAsync(fpInput.IdDetalleProductoTamano);
-                if (detalle == null)
-                    return BadRequest($"Invalid DetalleProductoTamano ID: {fpInput.IdDetalleProductoTamano}");
-
-                var subtotal = fpInput.Cantidad * detalle.Precio;
-                montoTotal += subtotal;
-
-                factura.FacturasProductos.Add(new FacturasProducto
+                foreach (var fc in factura.FacturasCombos)
                 {
-                    IdFactura = factura.IdFactura,
-                    IdDetalleProductoTamano = fpInput.IdDetalleProductoTamano,
-                    Cantidad = fpInput.Cantidad,
-                    PrecioUnitario = detalle.Precio,
-                    Subtotal = subtotal
-                });
+                    var combo = await _context.Combos.FindAsync(fc.IdCombo);
+                    if (combo == null)
+                    {
+                        return BadRequest($"El combo con ID {fc.IdCombo} no existe.");
+                    }
+                    if (fc.Cantidad <= 0 || fc.PrecioUnitario < 0)
+                    {
+                        return BadRequest("La cantidad y el precio unitario de los combos deben ser válidos.");
+                    }
+                    fc.Subtotal = fc.Cantidad * fc.PrecioUnitario;
+                    montoTotal += fc.Subtotal;
+
+                    var productosCombo = await _context.ProductosPorCombos
+                        .Where(pc => pc.IdCombo == fc.IdCombo)
+                        .Include(pc => pc.IdDetalleProductoTamanoNavigation)
+                        .ToListAsync();
+                    foreach (var pc in productosCombo)
+                    {
+                        if (pc.IdDetalleProductoTamanoNavigation.Stock < pc.Cantidad * fc.Cantidad)
+                        {
+                            return BadRequest($"No hay suficiente stock para el producto en el combo con ID {fc.IdCombo}.");
+                        }
+                        pc.IdDetalleProductoTamanoNavigation.Stock -= pc.Cantidad * fc.Cantidad;
+                    }
+                    fc.IdFactura = id;
+                    _context.FacturasCombos.Add(fc);
+                }
             }
 
-            factura.MontoTotal = montoTotal;
+            // Actualizar campos de la factura existente
+            facturaExistente.IdCliente = factura.IdCliente;
+            facturaExistente.IdEmpleado = factura.IdEmpleado;
+            facturaExistente.IdMetodoPago = factura.IdMetodoPago;
+            facturaExistente.FechaVenta = factura.FechaVenta;
+            facturaExistente.MontoTotal = montoTotal;
 
-            _context.Entry(factura).State = EntityState.Modified;
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!FacturaExists(id))
+                {
+                    return NotFound();
+                }
+                throw;
+            }
+            catch (DbUpdateException ex)
+            {
+                return BadRequest($"Error al actualizar la factura: {ex.InnerException?.Message}");
+            }
 
             return NoContent();
         }
@@ -292,9 +531,40 @@ namespace CinemaApi.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteFactura(int id)
         {
-            var factura = await _context.Facturas.FindAsync(id);
+            var factura = await _context.Facturas
+                .Include(f => f.FacturasProductos)
+                .Include(f => f.FacturasCombos)
+                .FirstOrDefaultAsync(f => f.IdFactura == id);
+
             if (factura == null)
+            {
                 return NotFound();
+            }
+
+            // Restaurar stock de productos y combos
+            foreach (var fp in factura.FacturasProductos)
+            {
+                var detalle = await _context.DetallesProductosTamanos.FindAsync(fp.IdDetalleProductoTamano);
+                if (detalle != null)
+                {
+                    detalle.Stock += fp.Cantidad;
+                }
+            }
+
+            foreach (var fc in factura.FacturasCombos)
+            {
+                var productosCombo = await _context.ProductosPorCombos
+                    .Where(pc => pc.IdCombo == fc.IdCombo)
+                    .Include(pc => pc.IdDetalleProductoTamanoNavigation)
+                    .ToListAsync();
+                foreach (var pc in productosCombo)
+                {
+                    if (pc.IdDetalleProductoTamanoNavigation != null)
+                    {
+                        pc.IdDetalleProductoTamanoNavigation.Stock += pc.Cantidad * fc.Cantidad;
+                    }
+                }
+            }
 
             _context.Facturas.Remove(factura);
             await _context.SaveChangesAsync();
@@ -302,173 +572,9 @@ namespace CinemaApi.Controllers
             return NoContent();
         }
 
-        // Método auxiliar para mapear Factura a FacturaOutputDTO
-        private FacturaOutputDTO MapToFacturaOutputDTO(Factura factura)
+        private bool FacturaExists(int id)
         {
-            return new FacturaOutputDTO
-            {
-                IdFactura = factura.IdFactura,
-                IdCliente = factura.IdCliente,
-                NombreCliente = factura.IdClienteNavigation?.IdPersonaNavigation?.Pnombre ?? "Unknown Client",
-                IdEmpleado = factura.IdEmpleado,
-                NombreEmpleado = factura.IdEmpleadoNavigation?.IdPersonaNavigation?.Pnombre ?? "Unknown Employee",
-                FechaVenta = factura.FechaVenta,
-                MontoTotal = factura.MontoTotal,
-                IdMetodoPago = factura.IdMetodoPago,
-                NombreMetodoPago = factura.IdMetodoPagoNavigation?.Nombre ?? "Unknown Payment Method",
-                FacturasBoletos = factura.FacturasBoletos?.Select(fb => new FacturasBoletoOutputDTO
-                {
-                    IdBoleto = fb.IdBoleto,
-                    Cantidad = fb.Cantidad,
-                    PrecioUnitario = fb.PrecioUnitario,
-                    Subtotal = fb.Subtotal
-                }).ToList() ?? new List<FacturasBoletoOutputDTO>(),
-                FacturasCombos = factura.FacturasCombos?.Select(fc => new FacturasComboOutputDTO
-                {
-                    IdCombo = fc.IdCombo,
-                    Cantidad = fc.Cantidad,
-                    PrecioUnitario = fc.PrecioUnitario,
-                    Subtotal = fc.Subtotal
-                }).ToList() ?? new List<FacturasComboOutputDTO>(),
-                FacturasProductos = factura.FacturasProductos?.Select(fp => new FacturasProductoOutputDTO
-                {
-                    IdDetalleProductoTamano = fp.IdDetalleProductoTamano,
-                    Cantidad = fp.Cantidad,
-                    PrecioUnitario = fp.PrecioUnitario,
-                    Subtotal = fp.Subtotal
-                }).ToList() ?? new List<FacturasProductoOutputDTO>()
-            };
+            return _context.Facturas.Any(e => e.IdFactura == id);
         }
-
-        // Método auxiliar para crear FacturaOutputDTO después de guardar
-        private async Task<FacturaOutputDTO> CreateFacturaOutputDTO(Factura factura)
-        {
-            var cliente = await _context.Clientes.Include(c => c.IdPersonaNavigation)
-                .FirstOrDefaultAsync(c => c.IdCliente == factura.IdCliente);
-            var empleado = await _context.Empleados.Include(e => e.IdPersonaNavigation)
-                .FirstOrDefaultAsync(e => e.IdEmpleado == factura.IdEmpleado);
-            var metodoPago = await _context.MetodosPagos.FindAsync(factura.IdMetodoPago);
-
-            return new FacturaOutputDTO
-            {
-                IdFactura = factura.IdFactura,
-                IdCliente = factura.IdCliente,
-                NombreCliente = cliente?.IdPersonaNavigation?.Pnombre ?? string.Empty,
-                IdEmpleado = factura.IdEmpleado,
-                NombreEmpleado = empleado?.IdPersonaNavigation?.Pnombre ?? string.Empty,
-                FechaVenta = factura.FechaVenta,
-                MontoTotal = factura.MontoTotal,
-                IdMetodoPago = factura.IdMetodoPago,
-                NombreMetodoPago = metodoPago?.Nombre ?? string.Empty,
-                FacturasBoletos = factura.FacturasBoletos.Select(fb => new FacturasBoletoOutputDTO
-                {
-                    IdBoleto = fb.IdBoleto,
-                    Cantidad = fb.Cantidad,
-                    PrecioUnitario = fb.PrecioUnitario,
-                    Subtotal = fb.Subtotal
-                }).ToList(),
-                FacturasCombos = factura.FacturasCombos.Select(fc => new FacturasComboOutputDTO
-                {
-                    IdCombo = fc.IdCombo,
-                    Cantidad = fc.Cantidad,
-                    PrecioUnitario = fc.PrecioUnitario,
-                    Subtotal = fc.Subtotal
-                }).ToList(),
-                FacturasProductos = factura.FacturasProductos.Select(fp => new FacturasProductoOutputDTO
-                {
-                    IdDetalleProductoTamano = fp.IdDetalleProductoTamano,
-                    Cantidad = fp.Cantidad,
-                    PrecioUnitario = fp.PrecioUnitario,
-                    Subtotal = fp.Subtotal
-                }).ToList()
-            };
-        }
-    }
-
-    // DTOs
-    public class FacturaInputDTO
-    {
-        [Required]
-        public int IdCliente { get; set; }
-
-        [Required]
-        public int IdEmpleado { get; set; }
-
-        [Required]
-        public int IdMetodoPago { get; set; }
-
-        public List<FacturasBoletoInputDTO> FacturasBoletos { get; set; } = new List<FacturasBoletoInputDTO>();
-        public List<FacturasComboInputDTO> FacturasCombos { get; set; } = new List<FacturasComboInputDTO>();
-        public List<FacturasProductoInputDTO> FacturasProductos { get; set; } = new List<FacturasProductoInputDTO>();
-    }
-
-    public class FacturasBoletoInputDTO
-    {
-        [Required]
-        public int IdBoleto { get; set; }
-
-        [Required]
-        [Range(1, int.MaxValue, ErrorMessage = "Cantidad must be greater than 0")]
-        public int Cantidad { get; set; }
-    }
-
-    public class FacturasComboInputDTO
-    {
-        [Required]
-        public int IdCombo { get; set; }
-
-        [Required]
-        [Range(1, int.MaxValue, ErrorMessage = "Cantidad must be greater than 0")]
-        public int Cantidad { get; set; }
-    }
-
-    public class FacturasProductoInputDTO
-    {
-        [Required]
-        public int IdDetalleProductoTamano { get; set; }
-
-        [Required]
-        [Range(1, int.MaxValue, ErrorMessage = "Cantidad must be greater than 0")]
-        public int Cantidad { get; set; }
-    }
-
-    public class FacturaOutputDTO
-    {
-        public int IdFactura { get; set; }
-        public int IdCliente { get; set; }
-        public string NombreCliente { get; set; } = string.Empty;
-        public int IdEmpleado { get; set; }
-        public string NombreEmpleado { get; set; } = string.Empty;
-        public DateTime FechaVenta { get; set; }
-        public decimal MontoTotal { get; set; }
-        public int IdMetodoPago { get; set; }
-        public string NombreMetodoPago { get; set; } = string.Empty;
-        public List<FacturasBoletoOutputDTO> FacturasBoletos { get; set; } = new List<FacturasBoletoOutputDTO>();
-        public List<FacturasComboOutputDTO> FacturasCombos { get; set; } = new List<FacturasComboOutputDTO>();
-        public List<FacturasProductoOutputDTO> FacturasProductos { get; set; } = new List<FacturasProductoOutputDTO>();
-    }
-
-    public class FacturasBoletoOutputDTO
-    {
-        public int IdBoleto { get; set; }
-        public int Cantidad { get; set; }
-        public decimal PrecioUnitario { get; set; }
-        public decimal Subtotal { get; set; }
-    }
-
-    public class FacturasComboOutputDTO
-    {
-        public int IdCombo { get; set; }
-        public int Cantidad { get; set; }
-        public decimal PrecioUnitario { get; set; }
-        public decimal Subtotal { get; set; }
-    }
-
-    public class FacturasProductoOutputDTO
-    {
-        public int IdDetalleProductoTamano { get; set; }
-        public int Cantidad { get; set; }
-        public decimal PrecioUnitario { get; set; }
-        public decimal Subtotal { get; set; }
     }
 }
