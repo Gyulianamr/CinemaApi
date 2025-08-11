@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace CinemaApi.Models;
 
@@ -16,10 +17,10 @@ public partial class Butaca
     public int IdTipoButaca { get; set; }
 
     public bool Disponible { get; set; }
-
+    [JsonIgnore]
     public virtual ICollection<Boleto> Boletos { get; set; } = new List<Boleto>();
-
+    [JsonIgnore]
     public virtual Sala IdSalaNavigation { get; set; } = null!;
-
+    [JsonIgnore]
     public virtual TiposButaca IdTipoButacaNavigation { get; set; } = null!;
 }

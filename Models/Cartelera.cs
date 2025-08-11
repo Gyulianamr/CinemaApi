@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace CinemaApi.Models;
 
@@ -17,11 +18,13 @@ public partial class Cartelera
 
     public DateOnly FechaFin { get; set; }
 
+    [JsonIgnore]
     public virtual ICollection<Funcione> Funciones { get; set; } = new List<Funcione>();
 
+    [JsonIgnore]
     public virtual FormatosPelicula IdFormatoNavigation { get; set; } = null!;
-
+    [JsonIgnore]
     public virtual Pelicula IdPeliculaNavigation { get; set; } = null!;
-
+    [JsonIgnore]
     public virtual Sala IdSalaNavigation { get; set; } = null!;
 }

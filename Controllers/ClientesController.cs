@@ -151,28 +151,138 @@ namespace CinemaApi.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<ActionResult<Cliente>> PostCliente(ClienteCreateDto clienteDto)
         {
-            // Validar que la persona exista
-            if (!await _context.Personas.AnyAsync(p => p.IdPersona == clienteDto.IdPersona))
+            // Validar campos requeridos de Persona
+            if (string.IsNullOrWhiteSpace(clienteDto.Pnombre) || string.IsNullOrWhiteSpace(clienteDto.Papellido) ||
+                string.IsNullOrWhiteSpace(clienteDto.Snombre) || string.IsNullOrWhiteSpace(clienteDto.Sapellido))
             {
-                return BadRequest(new { Message = "La persona especificada no existe" });
+                return BadRequest(new { Message = "Pnombre, Snombre, Papellido y Sapellido son obligatorios." });
             }
 
-            // Validar que la persona no sea ya cliente
-            if (await _context.Clientes.AnyAsync(c => c.IdPersona == clienteDto.IdPersona))
+            // Validar formato de Email si se proporciona
+            if (!string.IsNullOrWhiteSpace(clienteDto.Email) && !IsValidEmail(clienteDto.Email))
             {
-                return BadRequest(new { Message = "Esta persona ya está registrada como cliente" });
+                return BadRequest(new { Message = "Formato de Email inválido." });
             }
 
-            var cliente = new Cliente
+            // Validar FechaNacimiento si se proporciona
+            if (clienteDto.FechaNacimiento.HasValue && clienteDto.FechaNacimiento > DateOnly.FromDateTime(DateTime.Today))
             {
-                IdPersona = clienteDto.IdPersona,
-                FechaRegistro = DateOnly.FromDateTime(DateTime.Now)
-            };
+                return BadRequest(new { Message = "FechaNacimiento no puede estar en el futuro." });
+            }
 
-            _context.Clientes.Add(cliente);
-            await _context.SaveChangesAsync();
+            // Verificar si ya existe una Persona con el mismo Email
+            if (!string.IsNullOrWhiteSpace(clienteDto.Email) &&
+                await _context.Personas.AnyAsync(p => p.Email == clienteDto.Email))
+            {
+                return Conflict(new { Message = "Ya existe una persona con este Email." });
+            }
 
-            return CreatedAtAction("GetCliente", new { id = cliente.IdCliente }, cliente);
+            // Validar los números de teléfono si se proporcionan
+            if (clienteDto.Telefonos != null && clienteDto.Telefonos.Any())
+            {
+                foreach (var numero in clienteDto.Telefonos)
+                {
+                    if (string.IsNullOrWhiteSpace(numero))
+                    {
+                        return BadRequest(new { Message = "Uno o más números de teléfono están vacíos." });
+                    }
+                    if (!EsNumeroTelefonoValido(numero))
+                    {
+                        return BadRequest(new { Message = $"El número de teléfono '{numero}' no tiene un formato válido." });
+                    }
+                }
+                // Verificar si algún número ya está registrado
+                var telefonosExistentes = await _context.Telefonos
+                    .Where(t => clienteDto.Telefonos.Contains(t.Numero))
+                    .Select(t => t.Numero)
+                    .ToListAsync();
+                if (telefonosExistentes.Any())
+                {
+                    return Conflict(new { Message = $"Los siguientes números ya están registrados: {string.Join(", ", telefonosExistentes)}." });
+                }
+            }
+
+            // Iniciar una transacción para asegurar consistencia
+            using var transaction = await _context.Database.BeginTransactionAsync();
+
+            try
+            {
+                // Crear la Persona
+                var persona = new Persona
+                {
+                    Pnombre = clienteDto.Pnombre,
+                    Snombre = clienteDto.Snombre,
+                    Papellido = clienteDto.Papellido,
+                    Sapellido = clienteDto.Sapellido,
+                    Email = clienteDto.Email,
+                    FechaNacimiento = clienteDto.FechaNacimiento
+                };
+
+                _context.Personas.Add(persona);
+                await _context.SaveChangesAsync();
+
+                // Crear los Teléfonos asociados a la Persona
+                if (clienteDto.Telefonos != null && clienteDto.Telefonos.Any())
+                {
+                    foreach (var numero in clienteDto.Telefonos)
+                    {
+                        var telefono = new Telefono
+                        {
+                            IdPersona = persona.IdPersona,
+                            Numero = numero
+                        };
+                        _context.Telefonos.Add(telefono);
+                    }
+                    await _context.SaveChangesAsync();
+                }
+
+                // Crear el Cliente asociado a la Persona recién creada
+                var cliente = new Cliente
+                {
+                    IdPersona = persona.IdPersona,
+                    FechaRegistro = DateOnly.FromDateTime(DateTime.Now)
+                };
+
+                // Validar que la persona no sea ya cliente (por seguridad)
+                if (await _context.Clientes.AnyAsync(c => c.IdPersona == persona.IdPersona))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new { Message = "Esta persona ya está registrada como cliente." });
+                }
+
+                _context.Clientes.Add(cliente);
+                await _context.SaveChangesAsync();
+
+                // Confirmar la transacción
+                await transaction.CommitAsync();
+
+                return CreatedAtAction("GetCliente", new { id = cliente.IdCliente }, cliente);
+            }
+            catch (DbUpdateException ex)
+            {
+                await transaction.RollbackAsync();
+                return StatusCode(500, new { Message = "Error al guardar los datos.", Error = ex.Message });
+            }
+        }
+
+        // Método auxiliar para validar Email
+        private bool IsValidEmail(string email)
+        {
+            try
+            {
+                var addr = new System.Net.Mail.MailAddress(email);
+                return addr.Address == email;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // Método auxiliar para validar número de teléfono (reutilizado del controlador Telefono)
+        private bool EsNumeroTelefonoValido(string numero)
+        {
+            return !string.IsNullOrWhiteSpace(numero) && numero.All(char.IsDigit) && numero.Length >= 8;
         }
 
         /// <summary>
@@ -251,7 +361,13 @@ namespace CinemaApi.Controllers
         /// </summary>
         /// <example>1</example>
         [Required]
-        public int IdPersona { get; set; }
+        public string Pnombre { get; set; }
+        public string Snombre { get; set; }
+        public string Papellido { get; set; }
+        public string Sapellido { get; set; }
+        public string? Email { get; set; }
+        public DateOnly? FechaNacimiento { get; set; }
+        public List<string> Telefonos { get; set; } = new List<string>();
     }
 
     public class ClienteUpdateDto

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace CinemaApi.Models;
 
@@ -15,5 +16,6 @@ public partial class HorariosFuncione
 
     public TimeOnly HoraFin { get; set; }
 
+    [JsonIgnore]
     public virtual Funcione IdFuncionNavigation { get; set; } = null!;
 }

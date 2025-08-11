@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace CinemaApi.Models;
 
@@ -13,7 +14,8 @@ public partial class ProductosPorCombo
 
     public int Cantidad { get; set; }
 
+    [JsonIgnore]
     public virtual Combo IdComboNavigation { get; set; } = null!;
-
+    [JsonIgnore]
     public virtual DetallesProductosTamano IdDetalleProductoTamanoNavigation { get; set; } = null!;
 }

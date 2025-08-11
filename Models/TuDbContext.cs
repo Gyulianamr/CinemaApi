@@ -576,6 +576,11 @@ public partial class TuDbContext : DbContext
             entity.HasKey(e => e.IdProducto).HasName("PK__Producto__0988921060D8F207");
 
             entity.Property(e => e.Nombre).HasMaxLength(100);
+            entity.Property(e => e.Imagen)
+                .HasMaxLength(255)
+                .IsUnicode(false)
+                .HasColumnName("imagen");
+                        entity.Property(e => e.Nombre).HasMaxLength(100);
 
             entity.HasOne(d => d.IdCategoriaProductoNavigation).WithMany(p => p.ProductosDulceria)
                 .HasForeignKey(d => d.IdCategoriaProducto)

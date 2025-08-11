@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace CinemaApi.Models;
 
@@ -21,17 +22,21 @@ public partial class Pelicula
 
     public string? Sinopsis { get; set; }
 
-    public string? Poster { get; set; }
-
+    [JsonIgnore]
     public virtual ICollection<Cartelera> Carteleras { get; set; } = new List<Cartelera>();
 
+    [JsonIgnore]
     public virtual ClasificacionesPelicula IdClasificacionNavigation { get; set; } = null!;
 
+    [JsonIgnore]
     public virtual Directore IdDirectorNavigation { get; set; } = null!;
 
+    [JsonIgnore]
     public virtual GenerosPelicula IdGeneroNavigation { get; set; } = null!;
 
+    [JsonIgnore]
     public virtual ICollection<PeliculasActore> PeliculasActores { get; set; } = new List<PeliculasActore>();
 
+    [JsonIgnore]
     public virtual ICollection<Idioma> IdIdiomas { get; set; } = new List<Idioma>();
 }

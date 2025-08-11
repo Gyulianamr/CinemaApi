@@ -498,10 +498,6 @@ public partial class CinemaDbContext : DbContext
         modelBuilder.Entity<Pelicula>(entity =>
         {
             entity.HasKey(e => e.IdPelicula).HasName("PK__Pelicula__60537FD00B8BB31B");
-
-            entity.Property(e => e.Poster)
-                .HasColumnType("text")
-                .HasColumnName("poster");
             entity.Property(e => e.Sinopsis).HasMaxLength(500);
             entity.Property(e => e.Titulo).HasMaxLength(100);
 
@@ -578,6 +574,10 @@ public partial class CinemaDbContext : DbContext
         {
             entity.HasKey(e => e.IdProducto).HasName("PK__Producto__09889210CB32ED1E");
 
+            entity.Property(e => e.Imagen)
+                .HasMaxLength(255)
+                .IsUnicode(false)
+                .HasColumnName("imagen");
             entity.Property(e => e.Nombre).HasMaxLength(100);
 
             entity.HasOne(d => d.IdCategoriaProductoNavigation).WithMany(p => p.ProductosDulceria)

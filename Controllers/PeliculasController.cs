@@ -17,288 +17,391 @@ namespace CinemaApi.Controllers
 
         public PeliculasController(TuDbContext context)
         {
-            _context = context;
+            _context = context ?? throw new ArgumentNullException(nameof(context));
         }
 
         // GET: api/Peliculas
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<Pelicula>>> GetPeliculas()
+        public async Task<IActionResult> GetPeliculas()
         {
-            return await _context.Peliculas
-                .AsNoTracking()
-                .Select(p => new Pelicula
-                {
-                    IdPelicula = p.IdPelicula,
-                    Titulo = p.Titulo,
-                    IdGenero = p.IdGenero,
-                    IdClasificacion = p.IdClasificacion,
-                    IdDirector = p.IdDirector,
-                    Duracion = p.Duracion,
-                    FechaEstreno = p.FechaEstreno,
-                    Sinopsis = p.Sinopsis,
-                    Poster=p.Poster,
-                    // Relaciones básicas sin recursividad
-                    IdGeneroNavigation = new GenerosPelicula
+            try
+            {
+                var peliculas = await _context.Peliculas
+                    .AsNoTracking()
+                    .Include(p => p.IdIdiomas) // Include languages
+                    .Select(p => new PeliculaListDto
                     {
-                        IdGenero = p.IdGeneroNavigation.IdGenero,
-                        Nombre = p.IdGeneroNavigation.Nombre
-                    },
-                    IdClasificacionNavigation = new ClasificacionesPelicula
-                    {
-                        IdClasificacion = p.IdClasificacionNavigation.IdClasificacion,
-                        Nombre = p.IdClasificacionNavigation.Nombre
-                    },
-                    IdDirectorNavigation = new Directore
-                    {
-                        IdDirector = p.IdDirectorNavigation.IdDirector,
-                        IdPersonaNavigation = new Persona
+                        IdPelicula = p.IdPelicula,
+                        Titulo = p.Titulo,
+                        IdGenero = p.IdGenero,
+                        IdClasificacion = p.IdClasificacion,
+                        IdDirector = p.IdDirector,
+                        Duracion = p.Duracion,
+                        FechaEstreno = p.FechaEstreno,
+                        Sinopsis = p.Sinopsis,
+                        Idiomas = p.IdIdiomas.Select(i => new IdiomaDto
                         {
-                            Pnombre = p.IdDirectorNavigation.IdPersonaNavigation.Pnombre,
-                            Papellido = p.IdDirectorNavigation.IdPersonaNavigation.Papellido
-                        }
-                    }
-                })
-                .ToListAsync();
+                            IdIdioma = i.IdIdioma,
+                            Nombre = i.Nombre,
+                            CodigoIso = i.CodigoIso
+                        }).ToList()
+                    })
+                    .ToListAsync();
+
+                return Ok(peliculas);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al obtener las películas: {ex.Message}");
+            }
         }
 
         // GET: api/Peliculas/5
         [HttpGet("{id}")]
-        public async Task<ActionResult<Pelicula>> GetPelicula(int id)
+        public async Task<IActionResult> GetPelicula(int id)
         {
-            var pelicula = await _context.Peliculas
-                .AsNoTracking()
-                .Include(p => p.IdIdiomas)
-                .Include(p => p.PeliculasActores)
-                    .ThenInclude(pa => pa.IdActorNavigation)
-                    .ThenInclude(a => a.IdPersonaNavigation)
-                .Where(p => p.IdPelicula == id)
-                .Select(p => new Pelicula
-                {
-                    IdPelicula = p.IdPelicula,
-                    Titulo = p.Titulo,
-                    IdGenero = p.IdGenero,
-                    IdClasificacion = p.IdClasificacion,
-                    IdDirector = p.IdDirector,
-                    Duracion = p.Duracion,
-                    FechaEstreno = p.FechaEstreno,
-                    Sinopsis = p.Sinopsis,
-                    // Relaciones básicas
-                    IdGeneroNavigation = new GenerosPelicula
-                    {
-                        IdGenero = p.IdGeneroNavigation.IdGenero,
-                        Nombre = p.IdGeneroNavigation.Nombre
-                    },
-                    IdClasificacionNavigation = new ClasificacionesPelicula
-                    {
-                        IdClasificacion = p.IdClasificacionNavigation.IdClasificacion,
-                        Nombre = p.IdClasificacionNavigation.Nombre
-                    },
-                    IdDirectorNavigation = new Directore
-                    {
-                        IdDirector = p.IdDirectorNavigation.IdDirector,
-                        IdPersonaNavigation = new Persona
-                        {
-                            IdPersona = p.IdDirectorNavigation.IdPersonaNavigation.IdPersona,
-                            Pnombre = p.IdDirectorNavigation.IdPersonaNavigation.Pnombre,
-                            Snombre = p.IdDirectorNavigation.IdPersonaNavigation.Snombre,
-                            Papellido = p.IdDirectorNavigation.IdPersonaNavigation.Papellido,
-                            Sapellido = p.IdDirectorNavigation.IdPersonaNavigation.Sapellido
-                        }
-                    },
-                    // Idiomas
-                    IdIdiomas = p.IdIdiomas.Select(i => new Idioma
-                    {
-                        IdIdioma = i.IdIdioma,
-                        Nombre = i.Nombre,
-                        CodigoIso = i.CodigoIso
-                    }).ToList(),
-                    // Actores con sus personas
-                    PeliculasActores = p.PeliculasActores.Select(pa => new PeliculasActore
-                    {
-                        IdActor = pa.IdActor,
-                        Rol = pa.Rol,
-                        IdActorNavigation = new Actore
-                        {
-                            IdActor = pa.IdActorNavigation.IdActor,
-                            IdPersonaNavigation = new Persona
-                            {
-                                IdPersona = pa.IdActorNavigation.IdPersonaNavigation.IdPersona,
-                                Pnombre = pa.IdActorNavigation.IdPersonaNavigation.Pnombre,
-                                Snombre = pa.IdActorNavigation.IdPersonaNavigation.Snombre,
-                                Papellido = pa.IdActorNavigation.IdPersonaNavigation.Papellido,
-                                Sapellido = pa.IdActorNavigation.IdPersonaNavigation.Sapellido
-                            }
-                        }
-                    }).ToList()
-                })
-                .FirstOrDefaultAsync();
-
-            if (pelicula == null)
+            try
             {
-                return NotFound();
-            }
+                var pelicula = await _context.Peliculas
+                    .AsNoTracking()
+                    .Include(p => p.IdIdiomas)
+                    .Include(p => p.PeliculasActores)
+                        .ThenInclude(pa => pa.IdActorNavigation)
+                        .ThenInclude(a => a.IdPersonaNavigation)
+                    .Where(p => p.IdPelicula == id)
+                    .Select(p => new PeliculaDetailDto
+                    {
+                        IdPelicula = p.IdPelicula,
+                        Titulo = p.Titulo,
+                        IdGenero = p.IdGenero,
+                        IdClasificacion = p.IdClasificacion,
+                        IdDirector = p.IdDirector,
+                        Duracion = p.Duracion,
+                        FechaEstreno = p.FechaEstreno,
+                        Sinopsis = p.Sinopsis,
+                        Idiomas = p.IdIdiomas.Select(i => new IdiomaDto
+                        {
+                            IdIdioma = i.IdIdioma,
+                            Nombre = i.Nombre,
+                            CodigoIso = i.CodigoIso
+                        }).ToList(),
+                        Actores = p.PeliculasActores.Select(pa => new PeliculaActorDto
+                        {
+                            IdActor = pa.IdActor,
+                            Rol = pa.Rol,
+                            NombreCompleto = $"{pa.IdActorNavigation.IdPersonaNavigation.Pnombre} {pa.IdActorNavigation.IdPersonaNavigation.Snombre} {pa.IdActorNavigation.IdPersonaNavigation.Papellido} {pa.IdActorNavigation.IdPersonaNavigation.Sapellido}".Trim()
+                        }).ToList()
+                    })
+                    .FirstOrDefaultAsync();
 
-            return pelicula;
+                if (pelicula == null)
+                {
+                    return NotFound("Película no encontrada");
+                }
+
+                return Ok(pelicula);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al obtener la película: {ex.Message}");
+            }
         }
 
         // POST: api/Peliculas
         [HttpPost]
-        public async Task<ActionResult<Pelicula>> PostPelicula(Pelicula pelicula)
+        public async Task<IActionResult> PostPelicula(PeliculaCreateDto dto)
         {
-            // Validar relaciones
-            if (!_context.GenerosPeliculas.Any(g => g.IdGenero == pelicula.IdGenero))
-                return BadRequest("Género no válido");
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
 
-            if (!_context.ClasificacionesPeliculas.Any(c => c.IdClasificacion == pelicula.IdClasificacion))
-                return BadRequest("Clasificación no válida");
+            try
+            {
+                // Validar relaciones
+                if (!await _context.GenerosPeliculas.AnyAsync(g => g.IdGenero == dto.IdGenero))
+                    return BadRequest("Género no válido");
 
-            if (!_context.Directores.Any(d => d.IdDirector == pelicula.IdDirector))
-                return BadRequest("Director no válido");
+                if (!await _context.ClasificacionesPeliculas.AnyAsync(c => c.IdClasificacion == dto.IdClasificacion))
+                    return BadRequest("Clasificación no válida");
 
-            // Limpiar relaciones que no deben incluirse en la creación
-            pelicula.IdGeneroNavigation = null;
-            pelicula.IdClasificacionNavigation = null;
-            pelicula.IdDirectorNavigation = null;
-            pelicula.IdIdiomas = null;
-            pelicula.PeliculasActores = null;
+                if (!await _context.Directores.AnyAsync(d => d.IdDirector == dto.IdDirector))
+                    return BadRequest("Director no válido");
 
-            _context.Peliculas.Add(pelicula);
-            await _context.SaveChangesAsync();
+                // Validar idiomas si se proporcionan
+                if (dto.IdIdiomas != null && dto.IdIdiomas.Any())
+                {
+                    var invalidIdiomas = dto.IdIdiomas.Except(await _context.Idiomas.Select(i => i.IdIdioma).ToListAsync()).ToList();
+                    if (invalidIdiomas.Any())
+                        return BadRequest($"Los siguientes IDs de idiomas no son válidos: {string.Join(", ", invalidIdiomas)}");
+                }
 
-            return CreatedAtAction("GetPelicula", new { id = pelicula.IdPelicula }, pelicula);
+                var pelicula = new Pelicula
+                {
+                    Titulo = dto.Titulo,
+                    IdGenero = dto.IdGenero,
+                    IdClasificacion = dto.IdClasificacion,
+                    IdDirector = dto.IdDirector,
+                    Duracion = dto.Duracion,
+                    FechaEstreno = dto.FechaEstreno,
+                    Sinopsis = dto.Sinopsis
+                };
+
+                _context.Peliculas.Add(pelicula);
+                await _context.SaveChangesAsync();
+
+                // Agregar idiomas si se proporcionaron
+                if (dto.IdIdiomas != null && dto.IdIdiomas.Any())
+                {
+                    foreach (var idIdioma in dto.IdIdiomas.Distinct())
+                    {
+                        var idioma = await _context.Idiomas.FindAsync(idIdioma);
+                        if (idioma != null)
+                        {
+                            pelicula.IdIdiomas.Add(idioma);
+                        }
+                    }
+                    await _context.SaveChangesAsync();
+                }
+
+                return CreatedAtAction(
+                    nameof(GetPelicula),
+                    new { id = pelicula.IdPelicula },
+                    new PeliculaListDto
+                    {
+                        IdPelicula = pelicula.IdPelicula,
+                        Titulo = pelicula.Titulo,
+                        IdGenero = pelicula.IdGenero,
+                        IdClasificacion = pelicula.IdClasificacion,
+                        IdDirector = pelicula.IdDirector,
+                        Duracion = pelicula.Duracion,
+                        FechaEstreno = pelicula.FechaEstreno,
+                        Sinopsis = pelicula.Sinopsis,
+                        Idiomas = pelicula.IdIdiomas.Select(i => new IdiomaDto
+                        {
+                            IdIdioma = i.IdIdioma,
+                            Nombre = i.Nombre,
+                            CodigoIso = i.CodigoIso
+                        }).ToList()
+                    });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al crear la película: {ex.Message}");
+            }
         }
 
         // PUT: api/Peliculas/5
         [HttpPut("{id}")]
-        public async Task<IActionResult> PutPelicula(int id, Pelicula pelicula)
+        public async Task<IActionResult> PutPelicula(int id, PeliculaUpdateDto dto)
         {
-            if (id != pelicula.IdPelicula)
+            if (id != dto.IdPelicula)
             {
-                return BadRequest();
+                return BadRequest("ID de película no válido");
             }
 
-            // Validar relaciones
-            if (!_context.GenerosPeliculas.Any(g => g.IdGenero == pelicula.IdGenero))
-                return BadRequest("Género no válido");
-
-            if (!_context.ClasificacionesPeliculas.Any(c => c.IdClasificacion == pelicula.IdClasificacion))
-                return BadRequest("Clasificación no válida");
-
-            if (!_context.Directores.Any(d => d.IdDirector == pelicula.IdDirector))
-                return BadRequest("Director no válido");
-
-            // Obtener película existente
-            var existingPelicula = await _context.Peliculas.FindAsync(id);
-            if (existingPelicula == null)
+            if (!ModelState.IsValid)
             {
-                return NotFound();
+                return BadRequest(ModelState);
             }
 
-            // Actualizar solo campos permitidos
-            existingPelicula.Titulo = pelicula.Titulo;
-            existingPelicula.IdGenero = pelicula.IdGenero;
-            existingPelicula.IdClasificacion = pelicula.IdClasificacion;
-            existingPelicula.IdDirector = pelicula.IdDirector;
-            existingPelicula.Duracion = pelicula.Duracion;
-            existingPelicula.FechaEstreno = pelicula.FechaEstreno;
-            existingPelicula.Sinopsis = pelicula.Sinopsis;
+            // Additional validations
+            if (string.IsNullOrWhiteSpace(dto.Titulo))
+            {
+                return BadRequest("El título de la película es requerido");
+            }
+
+            if (dto.Duracion <= 0)
+            {
+                return BadRequest("La duración debe ser mayor que 0 minutos");
+            }
+
+            if (dto.FechaEstreno.HasValue && dto.FechaEstreno > DateOnly.FromDateTime(DateTime.Today))
+            {
+                return BadRequest("La fecha de estreno no puede estar en el futuro");
+            }
 
             try
             {
+                // Validar relaciones
+                if (!await _context.GenerosPeliculas.AnyAsync(g => g.IdGenero == dto.IdGenero))
+                    return BadRequest("Género no válido");
+
+                if (!await _context.ClasificacionesPeliculas.AnyAsync(c => c.IdClasificacion == dto.IdClasificacion))
+                    return BadRequest("Clasificación no válida");
+
+                if (!await _context.Directores.AnyAsync(d => d.IdDirector == dto.IdDirector))
+                    return BadRequest("Director no válido");
+
+                // Validar idiomas si se proporcionan
+                if (dto.IdIdiomas != null && dto.IdIdiomas.Any())
+                {
+                    var invalidIdiomas = dto.IdIdiomas.Except(await _context.Idiomas.Select(i => i.IdIdioma).ToListAsync()).ToList();
+                    if (invalidIdiomas.Any())
+                        return BadRequest($"Los siguientes IDs de idiomas no son válidos: {string.Join(", ", invalidIdiomas)}");
+                }
+
+                var existingPelicula = await _context.Peliculas
+                    .Include(p => p.IdIdiomas)
+                    .FirstOrDefaultAsync(p => p.IdPelicula == id);
+
+                if (existingPelicula == null)
+                {
+                    return NotFound("Película no encontrada");
+                }
+
+                // Actualizar campos
+                existingPelicula.Titulo = dto.Titulo;
+                existingPelicula.IdGenero = dto.IdGenero;
+                existingPelicula.IdClasificacion = dto.IdClasificacion;
+                existingPelicula.IdDirector = dto.IdDirector;
+                existingPelicula.Duracion = dto.Duracion;
+                existingPelicula.FechaEstreno = dto.FechaEstreno;
+                existingPelicula.Sinopsis = dto.Sinopsis;
+
+                // Sincronizar idiomas si se proporcionan
+                if (dto.IdIdiomas != null)
+                {
+                    var currentIds = existingPelicula.IdIdiomas.Select(i => i.IdIdioma).ToList();
+
+                    // IDs a remover
+                    var toRemove = currentIds.Except(dto.IdIdiomas).ToList();
+                    foreach (var rem in toRemove)
+                    {
+                        var idioma = existingPelicula.IdIdiomas.First(i => i.IdIdioma == rem);
+                        existingPelicula.IdIdiomas.Remove(idioma);
+                    }
+
+                    // IDs a agregar
+                    var toAdd = dto.IdIdiomas.Except(currentIds).ToList();
+                    foreach (var add in toAdd)
+                    {
+                        var idioma = await _context.Idiomas.FindAsync(add);
+                        if (idioma != null)
+                        {
+                            existingPelicula.IdIdiomas.Add(idioma);
+                        }
+                    }
+                }
+
                 await _context.SaveChangesAsync();
+                return NoContent();
             }
             catch (DbUpdateConcurrencyException)
             {
-                if (!PeliculaExists(id))
+                if (!await PeliculaExistsAsync(id))
                 {
-                    return NotFound();
+                    return NotFound("Película no encontrada");
                 }
-                else
-                {
-                    throw;
-                }
+                throw;
             }
-
-            return NoContent();
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al actualizar la película: {ex.Message}");
+            }
         }
 
         // DELETE: api/Peliculas/5
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeletePelicula(int id)
         {
-            var pelicula = await _context.Peliculas.FindAsync(id);
-            if (pelicula == null)
+            try
             {
-                return NotFound();
+                var pelicula = await _context.Peliculas.FindAsync(id);
+                if (pelicula == null)
+                {
+                    return NotFound("Película no encontrada");
+                }
+
+                _context.Peliculas.Remove(pelicula);
+                await _context.SaveChangesAsync();
+                return NoContent();
             }
-
-            _context.Peliculas.Remove(pelicula);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al eliminar la película: {ex.Message}");
+            }
         }
 
         // POST: api/Peliculas/5/Idiomas
         [HttpPost("{id}/Idiomas")]
         public async Task<IActionResult> AddIdiomaToPelicula(int id, [FromBody] int idIdioma)
         {
-            var pelicula = await _context.Peliculas
-                .Include(p => p.IdIdiomas)
-                .FirstOrDefaultAsync(p => p.IdPelicula == id);
-
-            if (pelicula == null)
-                return NotFound("Película no encontrada");
-
-            var idioma = await _context.Idiomas.FindAsync(idIdioma);
-            if (idioma == null)
-                return NotFound("Idioma no encontrado");
-
-            // Evitar duplicados
-            if (!pelicula.IdIdiomas.Any(i => i.IdIdioma == idIdioma))
+            try
             {
+                var pelicula = await _context.Peliculas
+                    .Include(p => p.IdIdiomas)
+                    .FirstOrDefaultAsync(p => p.IdPelicula == id);
+
+                if (pelicula == null)
+                    return NotFound("Película no encontrada");
+
+                var idioma = await _context.Idiomas.FindAsync(idIdioma);
+                if (idioma == null)
+                    return NotFound("Idioma no encontrado");
+
+                if (pelicula.IdIdiomas.Any(i => i.IdIdioma == idIdioma))
+                    return BadRequest("El idioma ya está asociado a la película");
+
                 pelicula.IdIdiomas.Add(idioma);
                 await _context.SaveChangesAsync();
+                return NoContent();
             }
-
-            return NoContent();
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al agregar idioma: {ex.Message}");
+            }
         }
 
         // DELETE: api/Peliculas/5/Idiomas/2
         [HttpDelete("{id}/Idiomas/{idIdioma}")]
         public async Task<IActionResult> RemoveIdiomaFromPelicula(int id, int idIdioma)
         {
-            var pelicula = await _context.Peliculas
-                .Include(p => p.IdIdiomas)
-                .FirstOrDefaultAsync(p => p.IdPelicula == id);
+            try
+            {
+                var pelicula = await _context.Peliculas
+                    .Include(p => p.IdIdiomas)
+                    .FirstOrDefaultAsync(p => p.IdPelicula == id);
 
-            if (pelicula == null)
-                return NotFound("Película no encontrada");
+                if (pelicula == null)
+                    return NotFound("Película no encontrada");
 
-            var idioma = pelicula.IdIdiomas.FirstOrDefault(i => i.IdIdioma == idIdioma);
-            if (idioma == null)
-                return NotFound("Idioma no asociado a la película");
+                var idioma = pelicula.IdIdiomas.FirstOrDefault(i => i.IdIdioma == idIdioma);
+                if (idioma == null)
+                    return NotFound("Idioma no asociado a la película");
 
-            pelicula.IdIdiomas.Remove(idioma);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
+                pelicula.IdIdiomas.Remove(idioma);
+                await _context.SaveChangesAsync();
+                return NoContent();
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al eliminar idioma: {ex.Message}");
+            }
         }
 
         // POST: api/Peliculas/5/Actores
         [HttpPost("{id}/Actores")]
         public async Task<IActionResult> AddActorToPelicula(int id, [FromBody] ActorPeliculaRequest request)
         {
-            var pelicula = await _context.Peliculas.FindAsync(id);
-            if (pelicula == null)
-                return NotFound("Película no encontrada");
-
-            var actor = await _context.Actores.FindAsync(request.IdActor);
-            if (actor == null)
-                return NotFound("Actor no encontrado");
-
-            // Evitar duplicados
-            if (!_context.PeliculasActores.Any(pa => pa.IdPelicula == id && pa.IdActor == request.IdActor))
+            if (request == null || string.IsNullOrWhiteSpace(request.Rol))
             {
+                return BadRequest("Los datos del actor son requeridos");
+            }
+
+            try
+            {
+                var pelicula = await _context.Peliculas.FindAsync(id);
+                if (pelicula == null)
+                    return NotFound("Película no encontrada");
+
+                var actor = await _context.Actores.FindAsync(request.IdActor);
+                if (actor == null)
+                    return NotFound("Actor no encontrado");
+
+                if (await _context.PeliculasActores.AnyAsync(pa => pa.IdPelicula == id && pa.IdActor == request.IdActor))
+                    return BadRequest("El actor ya está asociado a la película");
+
                 var peliculaActor = new PeliculasActore
                 {
                     IdPelicula = id,
@@ -308,53 +411,247 @@ namespace CinemaApi.Controllers
 
                 _context.PeliculasActores.Add(peliculaActor);
                 await _context.SaveChangesAsync();
+                return NoContent();
             }
-
-            return NoContent();
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al agregar actor: {ex.Message}");
+            }
         }
 
         // PUT: api/Peliculas/5/Actores/2
         [HttpPut("{id}/Actores/{idActor}")]
         public async Task<IActionResult> UpdateActorRol(int id, int idActor, [FromBody] string rol)
         {
-            var peliculaActor = await _context.PeliculasActores
-                .FirstOrDefaultAsync(pa => pa.IdPelicula == id && pa.IdActor == idActor);
+            if (string.IsNullOrWhiteSpace(rol))
+            {
+                return BadRequest("El rol es requerido");
+            }
 
-            if (peliculaActor == null)
-                return NotFound("Relación película-actor no encontrada");
+            try
+            {
+                var peliculaActor = await _context.PeliculasActores
+                    .FirstOrDefaultAsync(pa => pa.IdPelicula == id && pa.IdActor == idActor);
 
-            peliculaActor.Rol = rol;
-            await _context.SaveChangesAsync();
+                if (peliculaActor == null)
+                    return NotFound("Relación película-actor no encontrada");
 
-            return NoContent();
+                peliculaActor.Rol = rol;
+                await _context.SaveChangesAsync();
+                return NoContent();
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al actualizar el rol: {ex.Message}");
+            }
         }
 
         // DELETE: api/Peliculas/5/Actores/2
         [HttpDelete("{id}/Actores/{idActor}")]
         public async Task<IActionResult> RemoveActorFromPelicula(int id, int idActor)
         {
-            var peliculaActor = await _context.PeliculasActores
-                .FirstOrDefaultAsync(pa => pa.IdPelicula == id && pa.IdActor == idActor);
+            try
+            {
+                var peliculaActor = await _context.PeliculasActores
+                    .FirstOrDefaultAsync(pa => pa.IdPelicula == id && pa.IdActor == idActor);
 
-            if (peliculaActor == null)
-                return NotFound("Relación película-actor no encontrada");
+                if (peliculaActor == null)
+                    return NotFound("Relación película-actor no encontrada");
 
-            _context.PeliculasActores.Remove(peliculaActor);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
+                _context.PeliculasActores.Remove(peliculaActor);
+                await _context.SaveChangesAsync();
+                return NoContent();
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, $"Error al eliminar actor: {ex.Message}");
+            }
         }
 
-        private bool PeliculaExists(int id)
+        private async Task<bool> PeliculaExistsAsync(int id)
         {
-            return _context.Peliculas.Any(e => e.IdPelicula == id);
+            return await _context.Peliculas.AnyAsync(e => e.IdPelicula == id);
         }
     }
 
-    // Clase auxiliar para agregar actores
+    // DTOs para Peliculas
+    public class PeliculaListDto
+    {
+        /// <example>1</example>
+        public int IdPelicula { get; set; }
+
+        /// <example>The Great Movie</example>
+        public string Titulo { get; set; } = null!;
+
+        /// <example>1</example>
+        public int IdGenero { get; set; }
+
+        /// <example>1</example>
+        public int IdClasificacion { get; set; }
+
+        /// <example>1</example>
+        public int IdDirector { get; set; }
+
+        /// <example>120</example>
+        public int Duracion { get; set; }
+
+        /// <example>2025-08-10</example>
+        public DateOnly? FechaEstreno { get; set; }
+
+        /// <example>An epic adventure.</example>
+        public string? Sinopsis { get; set; }
+
+        /// <example>[{ "IdIdioma": 1, "Nombre": "Español", "CodigoIso": "es" }, { "IdIdioma": 2, "Nombre": "Inglés", "CodigoIso": "en" }]</example>
+        public List<IdiomaDto> Idiomas { get; set; } = new List<IdiomaDto>();
+    }
+
+    public class PeliculaDetailDto
+    {
+        /// <example>1</example>
+        public int IdPelicula { get; set; }
+
+        /// <example>The Great Movie</example>
+        public string Titulo { get; set; } = null!;
+
+        /// <example>1</example>
+        public int IdGenero { get; set; }
+
+        /// <example>1</example>
+        public int IdClasificacion { get; set; }
+
+        /// <example>1</example>
+        public int IdDirector { get; set; }
+
+        /// <example>120</example>
+        public int Duracion { get; set; }
+
+        /// <example>2025-08-10</example>
+        public DateOnly? FechaEstreno { get; set; }
+
+        /// <example>An epic adventure.</example>
+        public string? Sinopsis { get; set; }
+
+        /// <example>[{ "IdIdioma": 1, "Nombre": "Español", "CodigoIso": "es" }, { "IdIdioma": 2, "Nombre": "Inglés", "CodigoIso": "en" }]</example>
+        public List<IdiomaDto> Idiomas { get; set; } = new List<IdiomaDto>();
+
+        /// <example>[{ "IdActor": 1, "Rol": "Protagonista", "NombreCompleto": "John Doe" }]</example>
+        public List<PeliculaActorDto> Actores { get; set; } = new List<PeliculaActorDto>();
+    }
+
+    public class PeliculaCreateDto
+    {
+        /// <summary>
+        /// Título de la película
+        /// </summary>
+        /// <example>The Great Movie</example>
+        public string Titulo { get; set; } = null!;
+
+        /// <summary>
+        /// ID del género de la película
+        /// </summary>
+        /// <example>1</example>
+        public int IdGenero { get; set; }
+
+        /// <summary>
+        /// ID de la clasificación de la película
+        /// </summary>
+        /// <example>1</example>
+        public int IdClasificacion { get; set; }
+
+        /// <summary>
+        /// ID del director de la película
+        /// </summary>
+        /// <example>1</example>
+        public int IdDirector { get; set; }
+
+        /// <summary>
+        /// Duración de la película en minutos
+        /// </summary>
+        /// <example>120</example>
+        public int Duracion { get; set; }
+
+        /// <summary>
+        /// Fecha de estreno de la película
+        /// </summary>
+        /// <example>2025-08-10</example>
+        public DateOnly? FechaEstreno { get; set; }
+
+        /// <summary>
+        /// Sinopsis de la película
+        /// </summary>
+        /// <example>An epic adventure.</example>
+        public string? Sinopsis { get; set; }
+
+        /// <summary>
+        /// Lista de IDs de idiomas asociados a la película
+        /// </summary>
+        /// <example>[1, 2, 3]</example>
+        public List<int>? IdIdiomas { get; set; } = new List<int>();
+    }
+
+    public class PeliculaUpdateDto
+    {
+        /// <example>1</example>
+        public int IdPelicula { get; set; }
+
+        /// <example>The Great Movie</example>
+        public string Titulo { get; set; } = null!;
+
+        /// <example>1</example>
+        public int IdGenero { get; set; }
+
+        /// <example>1</example>
+        public int IdClasificacion { get; set; }
+
+        /// <example>1</example>
+        public int IdDirector { get; set; }
+
+        /// <example>120</example>
+        public int Duracion { get; set; }
+
+        /// <example>2025-08-10</example>
+        public DateOnly? FechaEstreno { get; set; }
+
+        /// <example>An epic adventure.</example>
+        public string? Sinopsis { get; set; }
+
+        /// <summary>
+        /// Lista de IDs de idiomas asociados a la película
+        /// </summary>
+        /// <example>[1, 2, 3]</example>
+        public List<int>? IdIdiomas { get; set; } = new List<int>();
+    }
+
+    public class IdiomaDto
+    {
+        /// <example>1</example>
+        public int IdIdioma { get; set; }
+
+        /// <example>Español</example>
+        public string Nombre { get; set; } = null!;
+
+        /// <example>es</example>
+        public string CodigoIso { get; set; } = null!;
+    }
+
+    public class PeliculaActorDto
+    {
+        /// <example>1</example>
+        public int IdActor { get; set; }
+
+        /// <example>Protagonista</example>
+        public string Rol { get; set; } = null!;
+
+        /// <example>John Doe</example>
+        public string NombreCompleto { get; set; } = null!;
+    }
+
     public class ActorPeliculaRequest
     {
+        /// <example>1</example>
         public int IdActor { get; set; }
-        public string Rol { get; set; }
+
+        /// <example>Protagonista</example>
+        public string Rol { get; set; } = null!;
     }
 }

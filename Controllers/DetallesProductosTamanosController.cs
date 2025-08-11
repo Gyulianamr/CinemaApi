@@ -10,9 +10,6 @@ using CinemaApi.Models;
 
 namespace CinemaApi.Controllers
 {
-    /// <summary>
-    /// Controlador para gestionar los detalles de productos con sus tamaños y precios
-    /// </summary>
     [Route("api/[controller]")]
     [ApiController]
     [Produces("application/json")]
@@ -25,10 +22,65 @@ namespace CinemaApi.Controllers
             _context = context;
         }
 
-        /// <summary>
-        /// Obtiene todos los detalles de productos con tamaños
-        /// </summary>
-        /// <returns>Lista de detalles de productos con tamaños</returns>
+        // DTOs aligned with frontend typesproductos.ts
+        public class DetalleProductoTamanoDto
+        {
+            public int IdDetalle { get; set; }
+            public int IdProducto { get; set; }
+            public int IdTamanoProducto { get; set; }
+            public string TamanoNombre { get; set; } = null!; // Matches frontend
+            public decimal Precio { get; set; }
+            public int Stock { get; set; }
+        }
+
+        public class DetalleProductoTamanoDetailDto
+        {
+            public int IdDetalle { get; set; }
+            public int IdProducto { get; set; }
+            public int IdTamanoProducto { get; set; }
+            public string TamanoNombre { get; set; } = null!;
+            public decimal Precio { get; set; }
+            public int Stock { get; set; }
+        }
+
+        public class DetalleProductoTamanoCreateDto
+        {
+            [Required]
+            public int IdProducto { get; set; }
+            [Required]
+            public int IdTamanoProducto { get; set; }
+            [Required]
+            [Range(0.01, 1000)]
+            public decimal Precio { get; set; }
+            [Required]
+            [Range(0, int.MaxValue)]
+            public int Stock { get; set; }
+        }
+
+        public class DetalleProductoTamanoUpdateDto
+        {
+            [Required]
+            public int IdDetalle { get; set; }
+            [Required]
+            public int IdProducto { get; set; }
+            [Required]
+            public int IdTamanoProducto { get; set; }
+            [Required]
+            [Range(0.01, 1000)]
+            public decimal Precio { get; set; }
+            [Required]
+            [Range(0, int.MaxValue)]
+            public int Stock { get; set; }
+        }
+
+        public class UpdateStockDto
+        {
+            [Required]
+            [Range(0, int.MaxValue)]
+            public int NuevoStock { get; set; }
+        }
+
+        // GET: api/DetallesProductosTamanos
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK)]
         public async Task<ActionResult<IEnumerable<DetalleProductoTamanoDto>>> GetDetallesProductosTamanos()
@@ -40,21 +92,15 @@ namespace CinemaApi.Controllers
                 {
                     IdDetalle = d.IdDetalle,
                     IdProducto = d.IdProducto,
-                    NombreProducto = d.IdProductoNavigation.Nombre,
                     IdTamanoProducto = d.IdTamanoProducto,
-                    Tamano = d.IdTamanoProductoNavigation.Nombre,
+                    TamanoNombre = d.IdTamanoProductoNavigation != null ? d.IdTamanoProductoNavigation.Nombre : "Sin tamaño",
                     Precio = d.Precio,
-                    Stock = d.Stock,
-                    Disponible = d.Stock > 0
+                    Stock = d.Stock
                 })
                 .ToListAsync();
         }
 
-        /// <summary>
-        /// Obtiene un detalle específico por ID
-        /// </summary>
-        /// <param name="id">ID del detalle</param>
-        /// <returns>Detalle completo del producto con tamaño</returns>
+        // GET: api/DetallesProductosTamanos/{id}
         [HttpGet("{id}")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -72,17 +118,18 @@ namespace CinemaApi.Controllers
 
             var result = new DetalleProductoTamanoDetailDto
             {
-                
+                IdDetalle = detalle.IdDetalle,
+                IdProducto = detalle.IdProducto,
+                IdTamanoProducto = detalle.IdTamanoProducto,
+                TamanoNombre = detalle.IdTamanoProductoNavigation != null ? detalle.IdTamanoProductoNavigation.Nombre : "Sin tamaño",
+                Precio = detalle.Precio,
+                Stock = detalle.Stock
             };
 
             return Ok(result);
         }
 
-        /// <summary>
-        /// Obtiene todos los tamaños disponibles para un producto específico
-        /// </summary>
-        /// <param name="idProducto">ID del producto</param>
-        /// <returns>Lista de tamaños disponibles para el producto</returns>
+        // GET: api/DetallesProductosTamanos/PorProducto/{idProducto}
         [HttpGet("PorProducto/{idProducto}")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -101,90 +148,29 @@ namespace CinemaApi.Controllers
                     IdDetalle = d.IdDetalle,
                     IdProducto = d.IdProducto,
                     IdTamanoProducto = d.IdTamanoProducto,
-                    Tamano = d.IdTamanoProductoNavigation.Nombre,
+                    TamanoNombre = d.IdTamanoProductoNavigation != null ? d.IdTamanoProductoNavigation.Nombre : "Sin tamaño",
                     Precio = d.Precio,
-                    Stock = d.Stock,
-                    Disponible = d.Stock > 0
+                    Stock = d.Stock
                 })
                 .ToListAsync();
         }
 
-        /// <summary>
-        /// Actualiza un detalle de producto con tamaño
-        /// </summary>
-        /// <param name="id">ID del detalle</param>
-        /// <param name="detalleDto">Datos actualizados</param>
-        [HttpPut("{id}")]
-        [ProducesResponseType(StatusCodes.Status204NoContent)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> PutDetalleProductoTamano(int id, DetalleProductoTamanoUpdateDto detalleDto)
-        {
-            if (id != detalleDto.IdDetalle)
-            {
-                return BadRequest(new { Message = "El ID en la URL no coincide con el ID del detalle" });
-            }
-
-            var detalle = await _context.DetallesProductosTamanos.FindAsync(id);
-            if (detalle == null)
-            {
-                return NotFound();
-            }
-
-            // Validar que el tamaño existe
-            if (!await _context.TamanosProductos.AnyAsync(t => t.IdTamanoProducto == detalleDto.IdTamanoProducto))
-            {
-                return BadRequest(new { Message = "El tamaño especificado no existe" });
-            }
-
-            detalle.IdTamanoProducto = detalleDto.IdTamanoProducto;
-            detalle.Precio = detalleDto.Precio;
-            detalle.Stock = detalleDto.Stock;
-
-            _context.Entry(detalle).State = EntityState.Modified;
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!DetalleProductoTamanoExists(id))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
-
-            return NoContent();
-        }
-
-        /// <summary>
-        /// Crea un nuevo detalle de producto con tamaño
-        /// </summary>
-        /// <param name="detalleDto">Datos del nuevo detalle</param>
-        /// <returns>Detalle creado</returns>
+        // POST: api/DetallesProductosTamanos
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        public async Task<ActionResult<DetallesProductosTamano>> PostDetalleProductoTamano(DetalleProductoTamanoCreateDto detalleDto)
+        public async Task<ActionResult<DetalleProductoTamanoDto>> PostDetalleProductoTamano(DetalleProductoTamanoCreateDto detalleDto)
         {
-            // Validar que el producto existe
             if (!await _context.ProductosDulceria.AnyAsync(p => p.IdProducto == detalleDto.IdProducto))
             {
                 return BadRequest(new { Message = "El producto especificado no existe" });
             }
 
-            // Validar que el tamaño existe
             if (!await _context.TamanosProductos.AnyAsync(t => t.IdTamanoProducto == detalleDto.IdTamanoProducto))
             {
                 return BadRequest(new { Message = "El tamaño especificado no existe" });
             }
 
-            // Validar que no exista ya esta combinación de producto y tamaño
             if (await _context.DetallesProductosTamanos.AnyAsync(d =>
                 d.IdProducto == detalleDto.IdProducto &&
                 d.IdTamanoProducto == detalleDto.IdTamanoProducto))
@@ -203,20 +189,82 @@ namespace CinemaApi.Controllers
             _context.DetallesProductosTamanos.Add(detalle);
             await _context.SaveChangesAsync();
 
-            return CreatedAtAction("GetDetalleProductoTamano", new { id = detalle.IdDetalle }, detalle);
+            var result = new DetalleProductoTamanoDto
+            {
+                IdDetalle = detalle.IdDetalle,
+                IdProducto = detalle.IdProducto,
+                IdTamanoProducto = detalle.IdTamanoProducto,
+                TamanoNombre = (await _context.TamanosProductos.FindAsync(detalle.IdTamanoProducto))?.Nombre ?? "Sin tamaño",
+                Precio = detalle.Precio,
+                Stock = detalle.Stock
+            };
+
+            return CreatedAtAction(nameof(GetDetalleProductoTamano), new { id = detalle.IdDetalle }, result);
         }
 
-        /// <summary>
-        /// Actualiza el stock de un producto-tamaño
-        /// </summary>
-        /// <param name="id">ID del detalle</param>
-        /// <param name="stockDto">Datos del nuevo stock</param>
+        // PUT: api/DetallesProductosTamanos/{id}
+        [HttpPut("{id}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> PutDetalleProductoTamano(int id, DetalleProductoTamanoUpdateDto detalleDto)
+        {
+            if (id != detalleDto.IdDetalle)
+            {
+                return BadRequest(new { Message = "El ID en la URL no coincide con el ID del detalle" });
+            }
+
+            var detalle = await _context.DetallesProductosTamanos.FindAsync(id);
+            if (detalle == null)
+            {
+                return NotFound(new { Message = $"Detalle con ID {id} no encontrado" });
+            }
+
+            if (!await _context.ProductosDulceria.AnyAsync(p => p.IdProducto == detalleDto.IdProducto))
+            {
+                return BadRequest(new { Message = "El producto especificado no existe" });
+            }
+
+            if (!await _context.TamanosProductos.AnyAsync(t => t.IdTamanoProducto == detalleDto.IdTamanoProducto))
+            {
+                return BadRequest(new { Message = "El tamaño especificado no existe" });
+            }
+
+            detalle.IdProducto = detalleDto.IdProducto;
+            detalle.IdTamanoProducto = detalleDto.IdTamanoProducto;
+            detalle.Precio = detalleDto.Precio;
+            detalle.Stock = detalleDto.Stock;
+
+            _context.Entry(detalle).State = EntityState.Modified;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!DetalleProductoTamanoExists(id))
+                {
+                    return NotFound(new { Message = $"Detalle con ID {id} no encontrado" });
+                }
+                throw;
+            }
+
+            return NoContent();
+        }
+
+        // PATCH: api/DetallesProductosTamanos/{id}/Stock
         [HttpPatch("{id}/Stock")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> UpdateStock(int id, UpdateStockDto stockDto)
         {
+            if (stockDto.NuevoStock < 0)
+            {
+                return BadRequest(new { Message = "El stock no puede ser negativo" });
+            }
+
             var detalle = await _context.DetallesProductosTamanos.FindAsync(id);
             if (detalle == null)
             {
@@ -229,10 +277,7 @@ namespace CinemaApi.Controllers
             return NoContent();
         }
 
-        /// <summary>
-        /// Elimina un detalle de producto con tamaño
-        /// </summary>
-        /// <param name="id">ID del detalle a eliminar</param>
+        // DELETE: api/DetallesProductosTamanos/{id}
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -249,7 +294,6 @@ namespace CinemaApi.Controllers
                 return NotFound(new { Message = $"Detalle con ID {id} no encontrado" });
             }
 
-            // Verificar si está incluido en facturas o combos
             if (detalle.FacturasProductos.Any() || detalle.ProductosPorCombos.Any())
             {
                 return BadRequest(new
@@ -269,77 +313,4 @@ namespace CinemaApi.Controllers
             return _context.DetallesProductosTamanos.Any(e => e.IdDetalle == id);
         }
     }
-
-    // DTOs para DetallesProductosTamano
-    public class DetalleProductoTamanoDto
-    {
-        public int IdDetalle { get; set; }
-        public int IdProducto { get; set; }
-        public string NombreProducto { get; set; }
-        public int IdTamanoProducto { get; set; }
-        public string Tamano { get; set; }
-        public decimal Precio { get; set; }
-        public int Stock { get; set; }
-        public bool Disponible { get; set; }
-    }
-
-    public class DetalleProductoTamanoDetailDto
-    {
-        public int IdDetalle { get; set; }
-    
-        public TamanoProductoDto Tamano { get; set; }
-        public decimal Precio { get; set; }
-        public int Stock { get; set; }
-        public bool Disponible { get; set; }
-    }
-
-    public class DetalleProductoTamanoCreateDto
-    {
-        [Required]
-        public int IdProducto { get; set; }
-
-        [Required]
-        public int IdTamanoProducto { get; set; }
-
-        [Required]
-        [Range(0.01, 1000)]
-        public decimal Precio { get; set; }
-
-        [Required]
-        [Range(0, int.MaxValue)]
-        public int Stock { get; set; }
-    }
-
-    public class DetalleProductoTamanoUpdateDto
-    {
-        [Required]
-        public int IdDetalle { get; set; }
-
-        [Required]
-        public int IdTamanoProducto { get; set; }
-
-        [Required]
-        [Range(0.01, 1000)]
-        public decimal Precio { get; set; }
-
-        [Required]
-        [Range(0, int.MaxValue)]
-        public int Stock { get; set; }
-    }
-
-    public class UpdateStockDto
-    {
-        [Required]
-        [Range(0, int.MaxValue)]
-        public int NuevoStock { get; set; }
-    }
-
-    
-
-    public class TamanoProductoDto
-    {
-        public int IdTamanoProducto { get; set; }
-        public string Nombre { get; set; }
-    }
 }
-

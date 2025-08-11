@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
-
-namespace CinemaApi.Models;
-
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using CinemaApi.Models; // Para los modelos Factura, PromocionesBoleto, etc.
 public partial class PromocionesBoleto
 {
     public int IdPromocionBoleto { get; set; }
